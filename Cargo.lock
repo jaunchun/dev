@@ -423,7 +423,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dev-util"
+name = "dev-utils"
 version = "0.1.0"
 dependencies = [
  "anyhow",
