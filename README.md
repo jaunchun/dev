@@ -2,17 +2,7 @@
 
 A developer command center for the terminal. Type `dev ship` and it **asks** what kind of version bump you want in a small box under your command, instead of failing or guessing. Same for every command that needs a choice.
 
-```
- 2 files  +130 -40  ■■■■■
-╭──────────────────────────────────────────────────────╮
-│ What kind of version bump is this? (now 0.1.0)       │
-│                                                      │
-│  1 small  │  2 patch  │  3 minor ★  │  4 major       │
-│ • 0.1.0 → 0.2.0 · new features · recommended: 1 feat │
-│                                                      │
-│ ← → move options   ↵ select   esc cancel             │
-╰──────────────────────────────────────────────────────╯
-```
+![dev terminal demo](.github/assets/demo-screenshot.png)
 
 The box is drawn inline, so your scrollback stays intact; the answered question leaves one `✔` line behind. Arrow keys, Enter, number and letter hotkeys, and the mouse all work.
 
