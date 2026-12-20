@@ -32,7 +32,8 @@ keychain = ["dep:keyring"]
 [dev-dependencies]
 assert_cmd = "2"
 tempfile = "3"
-
+[[bin]]
+name = "dev"
 [profile.release]
 lto = true
 strip = true
