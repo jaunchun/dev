@@ -1,5 +1,5 @@
 [package]
-name = "dev-util"
+name = "dev-utils"
 version = "0.1.0"
 edition = "2021"
 description = "dev: a developer command center with inline terminal popups, themes in Lua and a big model picker"
