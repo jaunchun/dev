@@ -1,0 +1,51 @@
+projects_dir = "~/code"
+vault = "~/Vault"
+daily_note_format = "%Y-%m-%d"
+editor = "auto"          # auto | code | codium | idea | rustrover | ...
+
+[ui]
+theme = "default"        # see `dev theme list`; your own: ~/.dev/themes/<name>.lua
+diffstat = "top"         # top | bottom | off
+mouse = true
+hotkeys = true
+max_width = 100
+list_rows = 8
+
+[llm]
+provider = "ollama"
+model = "qwen2.5-coder:7b"
+max_diff_chars = 24000
+timeout_secs = 120
+
+[llm.commands]           # per-command model, "provider/model"
+# commit = "ollama/qwen2.5-coder:7b"
+# todo = "openrouter/anthropic/claude-haiku-5-5"
+
+[ship]
+out_dir = "dist"
+
+[ship.steps]             # defaults used when you pass a bump flag and skip the popups
+version_files = true
+changelog = true
+commit_tag = true
+zip = true
+release = false
+docker = false
+pil_push = false
+include_uncommitted = false
+
+[hardware]
+# vram_gb = 12.0         # auto-detected with nvidia-smi when omitted
+
+[integrations]
+pil = true
+github = true
+gitlab = true
+docker = true
+
+# Your own LLM host (OpenAI-compatible) or any custom endpoint:
+# [providers.llmhost]
+# kind = "openai"
+# base_url = "http://192.168.1.15:8080/v1"
+# api_key_env = "LLMHOST_KEY"
+# local = true

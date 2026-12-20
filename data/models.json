@@ -1,0 +1,47 @@
+[
+  {"provider":"ollama","id":"qwen2.5-coder:1.5b","ctx":32768,"params_b":1.5,"size_gb":1.0,"tags":["coding","fast","local"]},
+  {"provider":"ollama","id":"qwen2.5-coder:3b","ctx":32768,"params_b":3.1,"size_gb":1.9,"tags":["coding","fast","local"]},
+  {"provider":"ollama","id":"qwen2.5-coder:7b","ctx":32768,"params_b":7.6,"size_gb":4.7,"tags":["coding","local"]},
+  {"provider":"ollama","id":"qwen2.5-coder:14b","ctx":32768,"params_b":14.8,"size_gb":9.0,"tags":["coding","local"]},
+  {"provider":"ollama","id":"qwen2.5-coder:32b","ctx":32768,"params_b":32.5,"size_gb":20.0,"tags":["coding","local"]},
+  {"provider":"ollama","id":"qwen3-coder:30b","ctx":262144,"params_b":30.5,"size_gb":19.0,"tags":["coding","tools","local"]},
+  {"provider":"ollama","id":"deepseek-coder-v2:16b","ctx":163840,"params_b":15.7,"size_gb":8.9,"tags":["coding","local"]},
+  {"provider":"ollama","id":"qwen3:8b","ctx":40960,"params_b":8.2,"size_gb":5.2,"tags":["reasoning","tools","local"]},
+  {"provider":"ollama","id":"deepseek-r1:14b","ctx":131072,"params_b":14.8,"size_gb":9.0,"tags":["reasoning","local"]},
+  {"provider":"ollama","id":"llama3.1:8b","ctx":131072,"params_b":8.0,"size_gb":4.9,"tags":["tools","local"]},
+  {"provider":"ollama","id":"llama3.2:3b","ctx":131072,"params_b":3.2,"size_gb":2.0,"tags":["fast","local"]},
+  {"provider":"ollama","id":"gemma3:12b","ctx":131072,"params_b":12.2,"size_gb":8.1,"tags":["vision","local"]},
+  {"provider":"ollama","id":"qwen3-vl:2b","ctx":262144,"params_b":2.1,"size_gb":1.9,"tags":["vision","fast","local"]},
+  {"provider":"ollama","id":"llama3.2-vision:11b","ctx":131072,"params_b":10.7,"size_gb":7.8,"tags":["vision","local"]},
+
+  {"provider":"openai","id":"gpt-4.1","ctx":1047576,"price_in":2.0,"price_out":8.0,"tags":["coding","vision","tools"]},
+  {"provider":"openai","id":"gpt-4.1-mini","ctx":1047576,"price_in":0.4,"price_out":1.6,"tags":["coding","fast","vision","tools"]},
+  {"provider":"openai","id":"gpt-4.1-nano","ctx":1047576,"price_in":0.1,"price_out":0.4,"tags":["fast","tools"]},
+  {"provider":"openai","id":"gpt-4o","ctx":128000,"price_in":2.5,"price_out":10.0,"tags":["coding","vision","tools"]},
+  {"provider":"openai","id":"gpt-4o-mini","ctx":128000,"price_in":0.15,"price_out":0.6,"tags":["fast","vision","tools"]},
+  {"provider":"openai","id":"o4-mini","ctx":200000,"price_in":1.1,"price_out":4.4,"tags":["reasoning","coding","tools"]},
+
+  {"provider":"anthropic","id":"claude-sonnet-5-5","tags":["coding","vision","tools"],"note":"context and price: see your Anthropic console"},
+  {"provider":"anthropic","id":"claude-opus-5-5","tags":["coding","vision","tools","reasoning"],"note":"context and price: see your Anthropic console"},
+  {"provider":"anthropic","id":"claude-haiku-5-5","tags":["fast","coding","vision","tools"],"note":"context and price: see your Anthropic console"},
+
+  {"provider":"gemini","id":"gemini-2.5-pro","ctx":1048576,"price_in":1.25,"price_out":10.0,"tags":["coding","vision","reasoning","tools"],"note":"price is for prompts up to 200k tokens"},
+  {"provider":"gemini","id":"gemini-2.5-flash","ctx":1048576,"price_in":0.3,"price_out":2.5,"tags":["fast","coding","vision","tools"]},
+
+  {"provider":"openrouter","id":"openai/gpt-4o-mini","ctx":128000,"tags":["fast","vision","tools"]},
+  {"provider":"openrouter","id":"deepseek/deepseek-chat","tags":["coding","tools"]},
+
+  {"provider":"groq","id":"llama-3.3-70b-versatile","ctx":131072,"price_in":0.59,"price_out":0.79,"tags":["fast","tools"]},
+  {"provider":"groq","id":"llama-3.1-8b-instant","ctx":131072,"price_in":0.05,"price_out":0.08,"tags":["fast"]},
+
+  {"provider":"mistral","id":"codestral-latest","ctx":256000,"price_in":0.3,"price_out":0.9,"tags":["coding","fast"]},
+  {"provider":"mistral","id":"mistral-large-latest","ctx":128000,"price_in":2.0,"price_out":6.0,"tags":["coding","tools"]},
+
+  {"provider":"deepseek","id":"deepseek-chat","ctx":128000,"tags":["coding","tools"]},
+  {"provider":"deepseek","id":"deepseek-reasoner","ctx":128000,"tags":["reasoning","coding"]},
+
+  {"provider":"xai","id":"grok-code-fast-1","ctx":256000,"tags":["coding","fast","tools"]},
+  {"provider":"xai","id":"grok-4","ctx":256000,"tags":["reasoning","coding","vision","tools"]},
+
+  {"provider":"together","id":"meta-llama/Llama-3.3-70B-Instruct-Turbo","ctx":131072,"tags":["tools"]}
+]

@@ -1,0 +1,3 @@
+# integration-forge
+
+`src/integrations/forge.rs`. `detect(remote_url)` maps an `origin` URL to GitHub (`github.com`) or GitLab (any host containing `gitlab`). `usable(...)` also requires the config switch and the CLI (`gh` or `glab`) on PATH. `push_tag(root, tag)` runs `git push origin <tag>`. `release(...)` runs `gh release create TAG --title TAG --notes-file FILE [asset]` or the `glab release create` equivalent. The notes file is the new changelog section, written to `dist/RELEASE_NOTES-vX.Y.Z.md`. Used by [[dev ship]]. The URL detection is unit tested; the CLI calls were not run against a real remote.

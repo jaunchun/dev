@@ -1,0 +1,5 @@
+# catalog
+
+`src/llm/catalog.rs`. `ModelInfo` (provider, id, context, price per million tokens in and out, parameters in billions, size in GB, tags, note, plus `live` and `local` flags). `bundled()` parses `data/models.json`. `gather(config, refresh)` starts from the bundled table, asks every **configured** provider for its model list in parallel threads, caches each list (`~/.dev/cache/models-<id>.json`; one hour, 20 seconds for local servers), and merges: live data sets `live = true` and overrides size, parameters and context; unknown live models get tags inferred from their names; bundled models a reachable provider does not list are kept with a note (`not installed: ollama pull X`). It also returns a per-provider status used by [[dev model]] and [[dev doctor]].
+
+The bundled table is a **starting point that goes stale**; prices there are list prices as I knew them and are blank where I was not sure (the Anthropic rows have no context or price on purpose). Live data fixes existence, size and context, not price. Edit `data/models.json` freely: a unit test checks it parses and has no duplicates.

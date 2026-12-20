@@ -1,0 +1,20 @@
+-- dev theme: mono (no colours; bold and reverse only; safe for any terminal)
+return {
+  name = "mono",
+  border_type = "plain",
+  border   = "reset",
+  question = { bold = true },
+  option   = "reset",
+  selected = { reverse = true, bold = true },
+  number   = { dim = true },
+  dim      = { dim = true },
+  accent   = { bold = true },
+  ok       = "reset",
+  warn     = { bold = true },
+  err      = { bold = true },
+  added    = "reset",
+  deleted  = "reset",
+  hint     = { dim = true },
+  badge    = { bold = true },
+  symbols = { check = "+", cross = "x", pointer = ">", star = "*", warn = "!", info = "-", bar_added = "+", bar_deleted = "-", bar_empty = "." },
+}

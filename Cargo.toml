@@ -1,0 +1,38 @@
+[package]
+name = "dev"
+version = "0.1.0"
+edition = "2021"
+description = "dev: a developer command center with inline terminal popups, themes in Lua and a big model picker"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
+dirs = "5"
+ignore = "0.4"
+mlua = { version = "0.10", features = ["lua54", "vendored"] }
+ratatui = "0.29"
+regex = "1"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+toml = "0.8"
+toml_edit = "0.22"
+ureq = { version = "2", features = ["json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+keyring = { version = "3", optional = true, features = ["apple-native", "windows-native", "linux-native"] }
+
+[features]
+default = ["keychain"]
+keychain = ["dep:keyring"]
+
+[dev-dependencies]
+assert_cmd = "2"
+tempfile = "3"
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
