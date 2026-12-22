@@ -51,16 +51,28 @@ pub fn ecosystems(root: &Path) -> Vec<&'static str> {
     out
 }
 
+/// Projects inside `projects_dir`: its folders that look like projects, and (one level deeper) the projects inside
+/// folders that are only groups, such as `~/code/rust/*` or `~/code/work/*`.
 pub fn discover(projects_dir: &Path) -> Vec<PathBuf> {
-    let Ok(rd) = fs::read_dir(projects_dir) else { return Vec::new() };
-    let mut out: Vec<PathBuf> = rd
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir() && MARKERS.iter().any(|m| p.join(m).exists()))
-        .filter(|p| !p.file_name().and_then(|n| n.to_str()).map(|n| n.starts_with('.')).unwrap_or(true))
-        .collect();
+    let mut out = Vec::new();
+    discover_into(projects_dir, 2, &mut out);
     out.sort();
     out
+}
+
+fn discover_into(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = fs::read_dir(dir) else { return };
+    for p in rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or(".");
+        if name.starts_with('.') || matches!(name, "node_modules" | "target" | "venv" | "__pycache__") {
+            continue;
+        }
+        if MARKERS.iter().any(|m| p.join(m).exists()) {
+            out.push(p);
+        } else if depth > 1 {
+            discover_into(&p, depth - 1, out);
+        }
+    }
 }
 
 fn parse_version(text: &str) -> Option<Version> {

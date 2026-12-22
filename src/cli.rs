@@ -1,7 +1,7 @@
 //! Doc: docs/modules/cli.md
 use crate::commands::{
-    commit::CommitArgs, config_cmd::ConfigArgs, key::KeyArgs, log::LogArgs, model::ModelArgs, new::NewArgs, open::OpenArgs,
-    provider::ProviderArgs, ship::ShipArgs, theme_cmd::ThemeArgs, todo::TodoArgs,
+    ci::CiArgs, commit::CommitArgs, config_cmd::ConfigArgs, docs::DocsArgs, key::KeyArgs, log::LogArgs, model::ModelArgs, new::NewArgs, open::OpenArgs,
+    provider::ProviderArgs, ship::ShipArgs, template::TemplateArgs, theme_cmd::ThemeArgs, todo::TodoArgs,
 };
 use clap::{Parser, Subcommand};
 use clap_complete::Shell;
@@ -45,8 +45,12 @@ pub enum Cmd {
     Config(ConfigArgs),
     #[command(about = "Print shell completions (PowerShell, bash, zsh, fish)")]
     Completions { shell: Shell },
-    #[command(about = "Generate docs for a project (planned for v0.2.0)")]
-    Docs,
+    #[command(about = "Write README, architecture, how-it-works, API and CLI notes for this project with an LLM")]
+    Docs(DocsArgs),
+    #[command(about = "Manage project presets for `dev new`: list, create, save from a project")]
+    Template(TemplateArgs),
+    #[command(about = "Set up CI: a workflow that tests, builds and releases when you push a tag")]
+    Ci(CiArgs),
     #[command(about = "Ask a question about the current project (planned for v0.3.0)")]
     Ask,
 }

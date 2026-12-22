@@ -16,9 +16,14 @@ pub struct Task {
 }
 
 impl Task {
-    pub fn commit(diff_chars: usize) -> Task {
-        let t = (diff_chars / 3) as u32;
-        Task { name: "commit messages", ctx_needed: t + 1500, needs_vision: false, wants_coding: true, quick: true, strict_format: true, est_in: t + 400, est_out: 120 }
+    /// `prompt_tokens` is the (calibrated) token estimate of everything sent: instructions plus changes.
+    pub fn commit(prompt_tokens: u32) -> Task {
+        Task { name: "commit messages", ctx_needed: prompt_tokens + 500, needs_vision: false, wants_coding: true, quick: true, strict_format: true, est_in: prompt_tokens, est_out: 120 }
+    }
+
+    /// Documentation runs: long context, quality over speed, so reasoning models are fine.
+    pub fn docs(prompt_tokens: u32) -> Task {
+        Task { name: "writing docs", ctx_needed: prompt_tokens + 1500, needs_vision: false, wants_coding: true, quick: false, strict_format: false, est_in: prompt_tokens, est_out: 3000 }
     }
 
     pub fn todo_plan(items: usize) -> Task {
@@ -207,7 +212,7 @@ mod tests {
     #[test]
     fn a_model_bigger_than_vram_is_bad_and_gets_a_suggestion() {
         let c = catalog_with_installed(&["qwen2.5-coder:32b", "qwen2.5-coder:7b"]);
-        let found = check(pick(&c, "qwen2.5-coder:32b"), &Task::commit(6000), &GPU12, &c, None);
+        let found = check(pick(&c, "qwen2.5-coder:32b"), &Task::commit(2000), &GPU12, &c, None);
         let bad = found.iter().find(|x| x.level == Level::Bad).expect("should be bad");
         assert!(bad.text.contains("spill"));
         assert_eq!(bad.suggest.as_deref(), Some("ollama/qwen2.5-coder:7b"));
@@ -216,7 +221,7 @@ mod tests {
     #[test]
     fn the_default_coder_model_fits_a_12gb_card() {
         let c = catalog_with_installed(&["qwen2.5-coder:7b"]);
-        let found = check(pick(&c, "qwen2.5-coder:7b"), &Task::commit(6000), &GPU12, &c, None);
+        let found = check(pick(&c, "qwen2.5-coder:7b"), &Task::commit(2000), &GPU12, &c, None);
         assert_eq!(worst(&found), Level::Ok, "{found:?}");
     }
 

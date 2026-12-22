@@ -1,5 +1,5 @@
 //! Doc: docs/modules/llm.md
-use super::{http, ChatRequest, LlmProvider, RemoteModel};
+use super::{http, ChatRequest, Completion, LlmProvider, RemoteModel, Usage};
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
 
@@ -28,22 +28,60 @@ pub fn parse_chat(v: &Value) -> Result<String> {
     }
 }
 
+fn request_body(req: &ChatRequest) -> Value {
+    let contents: Vec<Value> = req
+        .messages
+        .iter()
+        .map(|m| json!({"role": if m.role == "assistant" { "model" } else { "user" }, "parts": [{"text": m.content}]}))
+        .collect();
+    let mut body = json!({
+        "contents": contents,
+        "generationConfig": {"temperature": req.temperature, "maxOutputTokens": req.max_tokens}
+    });
+    if let Some(s) = &req.system {
+        body["systemInstruction"] = json!({"parts": [{"text": s}]});
+    }
+    body
+}
+
+/// Fold one streamed chunk (a partial `generateContent` response) into the running answer.
+pub fn apply_stream_chunk(data: &str, text: &mut String, usage: &mut Usage, on_text: &mut dyn FnMut(&str)) -> Result<bool> {
+    let v: Value = serde_json::from_str(data).map_err(|e| anyhow!("the stream sent something that is not JSON: {e}"))?;
+    if let Some(msg) = v["error"]["message"].as_str() {
+        return Err(anyhow!("gemini reported an error mid-stream: {msg}"));
+    }
+    if let Some(parts) = v["candidates"][0]["content"]["parts"].as_array() {
+        for p in parts {
+            if let Some(piece) = p["text"].as_str() {
+                text.push_str(piece);
+                on_text(piece);
+            }
+        }
+    }
+    if let Some(n) = v["usageMetadata"]["promptTokenCount"].as_u64() {
+        usage.prompt_tokens = Some(n as u32);
+    }
+    if let Some(n) = v["usageMetadata"]["candidatesTokenCount"].as_u64() {
+        usage.completion_tokens = Some(n as u32);
+    }
+    Ok(true)
+}
+
 impl LlmProvider for Gemini {
     fn chat(&self, req: &ChatRequest) -> Result<String> {
-        let contents: Vec<Value> = req
-            .messages
-            .iter()
-            .map(|m| json!({"role": if m.role == "assistant" { "model" } else { "user" }, "parts": [{"text": m.content}]}))
-            .collect();
-        let mut body = json!({
-            "contents": contents,
-            "generationConfig": {"temperature": req.temperature, "maxOutputTokens": req.max_tokens}
-        });
-        if let Some(s) = &req.system {
-            body["systemInstruction"] = json!({"parts": [{"text": s}]});
-        }
         let url = format!("{}/v1beta/models/{}:generateContent", self.base_url.trim_end_matches('/'), req.model);
-        parse_chat(&http::post_json(&http::agent(self.timeout), &url, &self.headers()?, &body, "gemini")?)
+        parse_chat(&http::post_json(&http::agent(self.timeout), &url, &self.headers()?, &request_body(req), "gemini")?)
+    }
+
+    fn chat_stream(&self, req: &ChatRequest, on_text: &mut dyn FnMut(&str)) -> Result<Completion> {
+        let url = format!("{}/v1beta/models/{}:streamGenerateContent?alt=sse", self.base_url.trim_end_matches('/'), req.model);
+        let mut reader = http::post_stream(&http::agent_stream(self.timeout), &url, &self.headers()?, &request_body(req), "gemini", http::Retry::current())?;
+        let (mut text, mut usage) = (String::new(), Usage::default());
+        http::read_sse(&mut *reader, "gemini", |_, data| apply_stream_chunk(data, &mut text, &mut usage, on_text))?;
+        if text.is_empty() {
+            return Err(anyhow!("gemini streamed an empty answer"));
+        }
+        Ok(Completion { text, usage })
     }
 
     fn list_models(&self) -> Result<Vec<RemoteModel>> {
@@ -72,5 +110,20 @@ mod tests {
     fn extracts_candidate_text() {
         let v: Value = serde_json::from_str(r#"{"candidates":[{"content":{"parts":[{"text":"hi "},{"text":"there"}]}}]}"#).unwrap();
         assert_eq!(parse_chat(&v).unwrap(), "hi there");
+    }
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+
+    #[test]
+    fn chunks_add_up_and_usage_is_read() {
+        let (mut text, mut usage) = (String::new(), Usage::default());
+        apply_stream_chunk(r#"{"candidates":[{"content":{"parts":[{"text":"feat"}]}}]}"#, &mut text, &mut usage, &mut |_| {}).unwrap();
+        apply_stream_chunk(r#"{"candidates":[{"content":{"parts":[{"text":": x"}]}}],"usageMetadata":{"promptTokenCount":90,"candidatesTokenCount":4}}"#, &mut text, &mut usage, &mut |_| {}).unwrap();
+        assert_eq!(text, "feat: x");
+        assert_eq!((usage.prompt_tokens, usage.completion_tokens), (Some(90), Some(4)));
+        assert!(apply_stream_chunk(r#"{"error":{"message":"quota"}}"#, &mut text, &mut usage, &mut |_| {}).unwrap_err().to_string().contains("quota"));
     }
 }

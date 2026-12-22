@@ -14,8 +14,12 @@ list_rows = 8
 [llm]
 provider = "ollama"
 model = "qwen2.5-coder:7b"
-max_diff_chars = 24000
-timeout_secs = 120
+max_diff_chars = 24000   # upper limit; dev also sizes the prompt to num_ctx for Ollama
+timeout_secs = 120       # for streamed answers: how long the server may stay silent
+stream = true            # show answers as they are written
+retries = 3              # retries after HTTP 429 / 5xx, waiting 0.5s, 1s, 2s (0 = off)
+num_ctx = 8192           # context window requested from Ollama (tokens)
+docs_num_ctx = 16384     # same, for `dev docs`
 
 [llm.commands]           # per-command model, "provider/model"
 # commit = "ollama/qwen2.5-coder:7b"
@@ -33,6 +37,11 @@ release = false
 docker = false
 pil_push = false
 include_uncommitted = false
+test = false             # run cargo test / npm test / pytest before changing anything
+docs = false             # regenerate docs with `dev docs` first (interactive only)
+publish_cargo = false    # cargo publish
+publish_npm = false      # npm publish
+publish_pypi = false     # python -m build + twine upload
 
 [hardware]
 # vram_gb = 12.0         # auto-detected with nvidia-smi when omitted

@@ -3,6 +3,7 @@ pub mod docker;
 pub mod editors;
 pub mod forge;
 pub mod pil;
+pub mod publish;
 pub mod vault;
 
 use anyhow::{anyhow, Result};
@@ -23,12 +24,23 @@ pub fn which(cmd: &str) -> Option<PathBuf> {
     for dir in std::env::split_paths(&paths) {
         for ext in &exts {
             let candidate = dir.join(format!("{cmd}{ext}"));
-            if candidate.is_file() {
+            if candidate.is_file() && is_executable(&candidate) {
                 return Some(candidate);
             }
         }
     }
     None
+}
+
+#[cfg(unix)]
+fn is_executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn is_executable(_p: &Path) -> bool {
+    true
 }
 
 pub fn available(cmd: &str) -> bool {

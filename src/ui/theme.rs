@@ -32,6 +32,14 @@ pub struct Symbols {
     pub bar_empty: String,
 }
 
+impl Symbols {
+    /// Plain-ASCII symbols for terminals that cannot draw Unicode (the Linux console, a C locale).
+    pub fn ascii() -> Symbols {
+        let s = |t: &str| t.to_string();
+        Symbols { check: s("+"), cross: s("x"), pointer: s(">"), star: s("*"), checked: s("[x]"), unchecked: s("[ ]"), sep: s("|"), warn: s("!"), info: s("-"), bar_added: s("+"), bar_deleted: s("-"), bar_empty: s(".") }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Theme {
     pub name: String,
@@ -115,6 +123,12 @@ impl Theme {
     }
 
     pub fn from_lua(source: &str, chunk: &str) -> Result<Theme> {
+        Theme::from_lua_at(source, chunk, chrono::Local::now().naive_local())
+    }
+
+    /// Like `from_lua`, but with the clock fixed to `now` (themes can read the time; tests need it steady).
+    pub fn from_lua_at(source: &str, chunk: &str, now: chrono::NaiveDateTime) -> Result<Theme> {
+        use chrono::{Datelike, Timelike};
         let lua = Lua::new_with(StdLib::STRING | StdLib::TABLE | StdLib::MATH, LuaOptions::default()).map_err(lua_err)?;
         let globals = lua.globals();
         for forbidden in ["dofile", "loadfile", "load", "loadstring", "print", "require", "collectgarbage"] {
@@ -143,17 +157,32 @@ impl Theme {
         env.set("height", h).map_err(lua_err)?;
         env.set("os", std::env::consts::OS).map_err(lua_err)?;
         env.set("dev_version", env!("CARGO_PKG_VERSION")).map_err(lua_err)?;
+        env.set("hour", now.hour()).map_err(lua_err)?;
+        env.set("minute", now.minute()).map_err(lua_err)?;
+        env.set("weekday", now.weekday().number_from_monday()).map_err(lua_err)?;
+        env.set("day", now.day()).map_err(lua_err)?;
+        env.set("month", now.month()).map_err(lua_err)?;
+        env.set("year", now.year()).map_err(lua_err)?;
+        env.set("time_of_day", time_of_day(now.hour())).map_err(lua_err)?;
+        globals
+            .set(
+                "mix",
+                lua.create_function(|_, (a, b, t): (String, String, f64)| mix_colors(&a, &b, t).ok_or_else(|| mlua::Error::runtime("mix(a, b, t) needs two \"#rrggbb\" colours and a number t from 0 to 1")))
+                    .map_err(lua_err)?,
+            )
+            .map_err(lua_err)?;
         globals.set("env", env.clone()).map_err(lua_err)?;
 
         let value: Value = lua.load(source).set_name(chunk).eval().map_err(lua_err)?;
         let value = match value {
-            Value::Function(f) => f.call::<Value>(env).map_err(lua_err)?,
+            Value::Function(f) => f.call::<Value>(env.clone()).map_err(lua_err)?,
             other => other,
         };
         let table = match value {
             Value::Table(t) => t,
             _ => bail!("{chunk}: the theme file must return a table (or a function returning one)"),
         };
+        run_hooks(&table, &env, chunk)?;
         let mut theme = Theme::base();
         apply(&mut theme, &table, chunk)?;
         Ok(theme)
@@ -202,6 +231,56 @@ pub fn list() -> Vec<(String, bool)> {
         }
     }
     out
+}
+
+pub fn time_of_day(hour: u32) -> &'static str {
+    match hour {
+        5..=10 => "morning",
+        11..=16 => "day",
+        17..=21 => "evening",
+        _ => "night",
+    }
+}
+
+/// Blend two `#rrggbb` colours: `t = 0` gives `a`, `t = 1` gives `b`.
+pub fn mix_colors(a: &str, b: &str, t: f64) -> Option<String> {
+    let hex = |s: &str| -> Option<[f64; 3]> {
+        let s = s.strip_prefix('#')?;
+        if s.len() != 6 {
+            return None;
+        }
+        let n = u32::from_str_radix(s, 16).ok()?;
+        Some([((n >> 16) & 255) as f64, ((n >> 8) & 255) as f64, (n & 255) as f64])
+    };
+    let (a, b) = (hex(a)?, hex(b)?);
+    let t = t.clamp(0.0, 1.0);
+    let c = |i: usize| (a[i] + (b[i] - a[i]) * t).round() as u8;
+    Some(format!("#{:02x}{:02x}{:02x}", c(0), c(1), c(2)))
+}
+
+/// `hooks = { accent = function(env) ... end }`: each hook is called with `env` and its result replaces the
+/// plain value of the same key. A hook that returns nothing keeps the plain value.
+fn run_hooks(table: &Table, env: &Table, chunk: &str) -> Result<()> {
+    let hooks: Value = table.get("hooks").map_err(lua_err)?;
+    let hooks = match hooks {
+        Value::Nil => return Ok(()),
+        Value::Table(h) => h,
+        _ => bail!("{chunk}: 'hooks' must be a table of functions, like hooks = {{ accent = function(env) ... end }}"),
+    };
+    let valid = |k: &str| STYLE_KEYS.contains(&k) || matches!(k, "border_type" | "symbols" | "name");
+    for pair in hooks.pairs::<String, Value>() {
+        let (key, f) = pair.map_err(lua_err)?;
+        if !valid(&key) {
+            bail!("{chunk}: hooks.{key} is not a theme key (hooks can set: {}, border_type, symbols, name)", STYLE_KEYS.join(", "));
+        }
+        let Value::Function(f) = f else { bail!("{chunk}: hooks.{key} must be a function taking env") };
+        let result: Value = f.call(env.clone()).map_err(|e| anyhow!("{chunk}: hook '{key}' failed: {e}"))?;
+        if !matches!(result, Value::Nil) {
+            table.set(key.as_str(), result).map_err(lua_err)?;
+        }
+    }
+    table.set("hooks", Value::Nil).map_err(lua_err)?;
+    Ok(())
 }
 
 fn lua_err(e: mlua::Error) -> anyhow::Error {
@@ -421,5 +500,66 @@ mod tests {
         assert_eq!(parse_color("42"), Some(Color::Indexed(42)));
         assert_eq!(parse_color("Gray"), Some(Color::Gray));
         assert_eq!(parse_color("#12"), None);
+    }
+
+    fn at(hour: u32) -> chrono::NaiveDateTime {
+        chrono::NaiveDate::from_ymd_opt(2026, 12, 21).unwrap().and_hms_opt(hour, 30, 0).unwrap()
+    }
+
+    #[test]
+    fn env_carries_the_clock() {
+        let src = r##"return function(e) return { name = e.time_of_day .. e.hour .. ":" .. e.minute .. "/" .. e.weekday .. "/" .. e.month } end"##;
+        assert_eq!(Theme::from_lua_at(src, "t", at(7)).unwrap().name, "morning7:30/1/12");
+        assert_eq!(Theme::from_lua_at(src, "t", at(23)).unwrap().name.split(':').next().unwrap(), "night23");
+    }
+
+    #[test]
+    fn a_hook_picks_colours_from_the_time_of_day() {
+        let src = r##"
+          return {
+            accent = "#ffffff",
+            hooks = {
+              accent = function(env)
+                if env.time_of_day == "night" then return "#112233" end
+                if env.time_of_day == "morning" then return mix("#000000", "#ffffff", 0.5) end
+              end,
+              border_type = function(env) return env.hour >= 20 and "double" or "plain" end,
+            },
+          }"##;
+        let night = Theme::from_lua_at(src, "t", at(23)).unwrap();
+        assert_eq!(night.accent.fg, Some(ratatui::style::Color::Rgb(0x11, 0x22, 0x33)));
+        assert_eq!(night.border_type, BorderType::Double);
+        let morning = Theme::from_lua_at(src, "t", at(8)).unwrap();
+        assert_eq!(morning.accent.fg, Some(ratatui::style::Color::Rgb(128, 128, 128)));
+        assert_eq!(morning.border_type, BorderType::Plain);
+        let noon = Theme::from_lua_at(src, "t", at(13)).unwrap();
+        assert_eq!(noon.accent.fg, Some(ratatui::style::Color::Rgb(255, 255, 255)), "a hook that returns nothing keeps the plain value");
+    }
+
+    #[test]
+    fn bad_hooks_name_the_hook() {
+        let e = Theme::from_lua_at(r#"return { hooks = { accnt = function() end } }"#, "my.lua", at(1)).unwrap_err().to_string();
+        assert!(e.contains("my.lua") && e.contains("hooks.accnt is not a theme key"), "{e}");
+        let e = Theme::from_lua_at(r##"return { hooks = { accent = "#fff" } }"##, "my.lua", at(1)).unwrap_err().to_string();
+        assert!(e.contains("hooks.accent must be a function"), "{e}");
+        let e = Theme::from_lua_at(r#"return { hooks = { accent = function(env) return env.nope.x end } }"#, "my.lua", at(1)).unwrap_err().to_string();
+        assert!(e.contains("hook 'accent' failed"), "{e}");
+        assert!(Theme::from_lua_at(r#"return { hooks = 5 }"#, "my.lua", at(1)).is_err());
+        let e = Theme::from_lua_at(r#"return { hooks = { accent = function() return "banana" end } }"#, "my.lua", at(1)).unwrap_err().to_string();
+        assert!(e.contains("'accent'") && e.contains("banana"), "a hook's bad colour is reported like any other: {e}");
+    }
+
+    #[test]
+    fn hooks_stay_inside_the_sandbox() {
+        assert!(Theme::from_lua_at(r#"return { hooks = { name = function() return os.getenv("HOME") end } }"#, "t", at(1)).is_err());
+        assert!(Theme::from_lua_at("return { hooks = { name = function() while true do end end } }", "t", at(1)).is_err());
+    }
+
+    #[test]
+    fn mixing_colours() {
+        assert_eq!(mix_colors("#000000", "#ffffff", 0.5).as_deref(), Some("#808080"));
+        assert_eq!(mix_colors("#ff0000", "#0000ff", 0.0).as_deref(), Some("#ff0000"));
+        assert_eq!(mix_colors("#ff0000", "#0000ff", 7.0).as_deref(), Some("#0000ff"));
+        assert_eq!(mix_colors("red", "#0000ff", 0.5), None);
     }
 }

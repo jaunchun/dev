@@ -110,16 +110,56 @@ pub fn remote_url(root: &Path) -> Option<String> {
 pub const SECRET_EXCLUDES: &[&str] =
     &[":(exclude).env*", ":(exclude)**/.env*", ":(exclude)*.pem", ":(exclude)*.key", ":(exclude)**/*.key", ":(exclude)**/*.pem"];
 
-pub fn staged_diff(root: &Path) -> String {
-    let mut args = vec!["diff", "--cached", "--no-color", "--"];
-    args.push(".");
+/// Files that are huge, machine-written and say nothing about what a change means. They are left out of
+/// the text sent to the model (but listed with their line counts). Keep in sync with `diffprep::is_noise`.
+pub const NOISE_EXCLUDES: &[&str] = &[
+    ":(exclude)Cargo.lock", ":(exclude)**/Cargo.lock", ":(exclude)package-lock.json", ":(exclude)**/package-lock.json",
+    ":(exclude)yarn.lock", ":(exclude)**/yarn.lock", ":(exclude)pnpm-lock.yaml", ":(exclude)**/pnpm-lock.yaml",
+    ":(exclude)poetry.lock", ":(exclude)**/poetry.lock", ":(exclude)uv.lock", ":(exclude)**/uv.lock",
+    ":(exclude)Pipfile.lock", ":(exclude)**/Pipfile.lock", ":(exclude)composer.lock", ":(exclude)**/composer.lock",
+    ":(exclude)Gemfile.lock", ":(exclude)**/Gemfile.lock", ":(exclude)go.sum", ":(exclude)**/go.sum",
+    ":(exclude)*.min.js", ":(exclude)*.min.css", ":(exclude)*.map", ":(exclude)*.svg",
+];
+
+/// True once the repository has at least one commit (HEAD exists). A fresh `git init` has none.
+pub fn has_commits(root: &Path) -> bool {
+    try_run(root, &["rev-parse", "--verify", "-q", "HEAD"]).is_some()
+}
+
+/// What changed in the index, one entry per file: `(path, added, deleted)`; binary files count as 0/0.
+pub fn staged_numstat(root: &Path) -> Vec<(String, u32, u32)> {
+    let mut args = vec!["diff", "--cached", "--numstat", "--no-renames", "--no-color", "--", "."];
     args.extend_from_slice(SECRET_EXCLUDES);
+    try_run(root, &args).map(|t| parse_numstat(&t)).unwrap_or_default()
+}
+
+pub fn parse_numstat(text: &str) -> Vec<(String, u32, u32)> {
+    text.lines()
+        .filter_map(|l| {
+            let mut it = l.splitn(3, '\t');
+            let (a, d, path) = (it.next()?, it.next()?, it.next()?);
+            Some((path.trim().to_string(), a.parse().unwrap_or(0), d.parse().unwrap_or(0)))
+        })
+        .collect()
+}
+
+/// The staged diff without secret files and without lockfiles or generated files.
+pub fn staged_diff(root: &Path) -> String {
+    let mut args = vec!["diff", "--cached", "--no-color", "--no-renames", "--", "."];
+    args.extend_from_slice(SECRET_EXCLUDES);
+    args.extend_from_slice(NOISE_EXCLUDES);
     try_run(root, &args).unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numstat_lines_become_path_and_counts() {
+        let n = parse_numstat("12\t3\tsrc/a.rs\n-\t-\tlogo.png\n");
+        assert_eq!(n, vec![("src/a.rs".to_string(), 12, 3), ("logo.png".to_string(), 0, 0)]);
+    }
 
     #[test]
     fn parses_log_records() {

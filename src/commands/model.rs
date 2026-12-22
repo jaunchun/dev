@@ -77,7 +77,7 @@ pub fn run(args: &ModelArgs, ctx: &Ctx) -> Result<()> {
         return print_table(ctx, &cat, hw.vram_gb);
     }
 
-    let task = if args.for_cmd.as_deref() == Some("commit") { Task::commit(8000) } else { Task::general() };
+    let task = if args.for_cmd.as_deref() == Some("commit") { Task::commit(3000) } else { Task::general() };
     let current = crate::llm::model_for(&ctx.config, args.for_cmd.as_deref().unwrap_or("")).ok();
     let items: Vec<FuzzyItem> = cat
         .models

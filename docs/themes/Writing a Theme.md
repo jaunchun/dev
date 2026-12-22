@@ -31,7 +31,8 @@ return {
 ## Helpers inside the file
 
 - `rgb(r, g, b)` returns `"#rrggbb"`.
-- `env` is a table: `env.width`, `env.height` (terminal size), `env.os`, `env.dev_version`.
+- `env` is a table: `env.width`, `env.height` (terminal size), `env.os`, `env.dev_version`, and the clock: `env.hour` (0-23), `env.minute`, `env.weekday` (1 = Monday), `env.day`, `env.month`, `env.year`, `env.time_of_day` (`morning` 5-10, `day` 11-16, `evening` 17-21, `night`).
+- `mix(a, b, t)` blends two `"#rrggbb"` colours: `mix("#000000", "#ffffff", 0.5)` is `"#808080"`.
 - Return a **function** to compute things:
 
 ```lua
@@ -40,6 +41,25 @@ return function(env)
   return { border_type = narrow and "plain" or "rounded", accent = rgb(95, 175, 255) }
 end
 ```
+
+## Hooks: values that change
+
+A `hooks` table holds one function per key you want computed. Each hook receives `env` and returns the value (in the same forms as above) that replaces the plain one. A hook that returns nothing keeps the plain value.
+
+```lua
+return {
+  accent = "#5fafff",                     -- used whenever the hook returns nothing
+  hooks = {
+    accent = function(env)
+      if env.time_of_day == "night" then return "#7d6bff" end
+      if env.time_of_day == "morning" then return mix("#ffb86c", "#5fafff", env.hour / 11) end
+    end,
+    border_type = function(env) return env.hour >= 20 and "double" or "rounded" end,
+  },
+}
+```
+
+Hooks can set any key in [[Theme Reference]] plus `symbols` and `name`. A hook for a key that does not exist, a hook that is not a function, or a hook that raises an error is reported with the file name and the key (`my.lua: hook 'accent' failed: ...`). Hooks run in the same sandbox as the rest of the file. The theme is evaluated once per dev run, so the time of day is the time you started the command.
 
 ## What a theme cannot do
 

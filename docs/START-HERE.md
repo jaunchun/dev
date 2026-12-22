@@ -23,13 +23,14 @@ Cargo.toml  VERSION  CHANGELOG.md  README.md
 data/       models.json (bundled model table)  devrc.example.toml
 themes/     default.lua midnight.lua light.lua mono.lua   (embedded in the binary)
 src/
-  main.rs cli.rs ctx.rs config.rs error.rs        entry, clap, shared context, config file, exit codes
+  main.rs cli.rs ctx.rs config.rs error.rs platform.rs   entry, clap, shared context, config file, exit codes, OS differences
   ui/         popup.rs theme.rs fuzzy.rs diffstat.rs ansi.rs   the inline popup engine
-  commands/   ship commit open status todo log new model provider key theme_cmd doctor config_cmd launcher gate util
-  llm/        providers catalog fit hardware keys http openai_compat ollama anthropic gemini
-  integrations/ pil forge docker editors vault
-  git.rs project.rs conventional.rs bump.rs changelog.rs zipper.rs redact.rs
-tests/        cli.rs (end-to-end) docs.rs (doc pointers and wikilinks)
+  commands/   ship commit docs ci template new open status todo log model provider key theme_cmd doctor config_cmd launcher gate util
+  llm/        providers catalog fit hardware keys tokens http openai_compat ollama anthropic gemini
+  integrations/ pil forge docker editors vault publish
+  git.rs project.rs conventional.rs bump.rs changelog.rs zipper.rs redact.rs diffprep.rs docsgen.rs templates.rs
+tests/        cli commit docs_cmd ship_publish templates_cmd (end-to-end)  docs (doc pointers and wikilinks)
+install.sh  packaging/arch/PKGBUILD
 docs/         this vault
 ```
 
@@ -53,24 +54,25 @@ If the command sends code to a model, call `commands::gate::run` first ([[model-
 
 - Provider that speaks an existing protocol: a row in `BUILTIN` in `llm/providers.rs`, and optionally models in `data/models.json`. A new protocol needs a client file in `src/llm/` implementing the `LlmProvider` trait. See [[providers]].
 - Theme key: a field in `Theme` plus a line in `apply()` in `ui/theme.rs`, a line in `themes/default.lua` and a row in [[Theme Reference]].
-- Config key: a field in the matching struct in `config.rs`, its default, a line in `data/devrc.example.toml` and a row in [[Config Reference]].
+- Config key: a field in the matching struct in `config.rs`, its default, a line in `data/devrc.example.toml` and a row in [[Config Reference]]. `dev config set` finds it by itself.
+- Language preset: a row in `BUILTINS` in `templates.rs` and a row in [[Presets]]; a test already checks that every built-in renders and that the ids are unique.
 
 ## Run, test, ship
 
 ```
 cargo build            # needs a C compiler (Lua is compiled in); on Windows the MSVC build tools Rust already needs are enough
 cargo test             # unit tests, end-to-end tests, docs consistency
-cargo install --path . # puts `dev` on your PATH
+cargo install --path . # puts `dev` on your PATH (or ./install.sh, which also installs shell completions)
 dev doctor             # first thing to run on a new machine
 ```
 
 More in [[Testing]]. To release dev itself: `dev ship --minor` (it ships itself).
 
-## Known limits in v0.1.0
+## Known limits in v0.2.0
 
-- Developed and tested on Linux in a pseudo-terminal. **Not yet run on Windows or PowerShell.** The checklist is in [[Windows Notes]].
+- Developed and tested on Linux (Ubuntu) in a pseudo-terminal and by the test-suite. **Not yet run on Windows or on a real Arch install.** The checklists are in [[Windows Notes]] and [[Linux Notes]].
 - The pil and LLM-host integrations are built from what the notes say about those tools, not from their source. The assumptions are written down in [[pil contract]] and [[llmhost contract]]; verify them first.
-- No full-screen dashboard yet: bare `dev` shows an inline launcher. `dev docs` and `dev ask` are placeholders.
-- CI and package-manager support covers version syncing and detection, not publishing.
+- No full-screen dashboard yet: bare `dev` shows an inline launcher. `dev ask` is a placeholder.
+- Publishing exists (`dev ship` steps, [[dev ci]]) but has only been exercised through dry-run wiring and fake tools, never against the real registries.
 
-Continue with [[NEXT-PHASE]].
+What changed in this release and why: [[Context Windows]] (the first-commit bug), [[Streaming and Retries]], [[Presets]] and [[Writing a Preset]], [[Linux Notes]]. Continue with [[NEXT-PHASE]].

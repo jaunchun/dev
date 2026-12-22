@@ -12,3 +12,5 @@ v0.1.0 was built and tested on Linux. The code is written for Windows and uses t
 8. PowerShell completions: `dev completions powershell | Out-String | Invoke-Expression`, or add to `$PROFILE`.
 
 Likely trouble spots, with the file to look at: the inline viewport asks the terminal for the cursor position (`ui/popup.rs`; old conhost may not answer, Windows Terminal does); every spawned tool goes through `integrations/mod.rs`; Windows key events arrive as press and release, and only presses are used.
+
+Linux and Arch: [[Linux Notes]]. A new Windows-only change in v0.2.0: none; the Linux work is additive (paths, key storage and terminal detection switch on the operating system).

@@ -1,6 +1,6 @@
 [package]
 name = "jaunchun-dev"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "dev: a developer command center with inline terminal popups, themes in Lua and a big model picker"
 license = "MIT"
@@ -16,6 +16,7 @@ mlua = { version = "0.10", features = ["lua54", "vendored"] }
 ratatui = "0.29"
 regex = "1"
 semver = "1"
+similar = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -31,11 +32,11 @@ keychain = ["dep:keyring"]
 
 [dev-dependencies]
 assert_cmd = "2"
+serde_yaml = "0.9"
 tempfile = "3"
 [[bin]]
 name = "dev"
 path = "src/main.rs"
-
 [profile.release]
 lto = true
 strip = true

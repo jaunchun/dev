@@ -1,0 +1,49 @@
+# Maintainer: you <you@example.com>
+#
+# Builds dev from the checkout this file lives in (packaging/arch/ inside the project):
+#
+#     cd packaging/arch && makepkg -si
+#
+# It does not download anything: `source` is empty on purpose. When you publish releases, replace the
+# build() and package() paths with a source tarball (for example from `dev ship`'s GitHub release) and add its sha256sum.
+pkgname=dev
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='A developer command center: inline terminal popups, Lua themes, commit messages and docs from a local or hosted LLM'
+arch=('x86_64' 'aarch64')
+url='https://example.com/dev'
+license=('custom')
+depends=('git' 'gcc-libs')
+makedepends=('cargo')
+optdepends=(
+  'github-cli: GitHub releases from dev ship'
+  'glab: GitLab releases from dev ship'
+  'docker: image builds from dev ship'
+  'nvidia-utils: GPU memory detection for model warnings'
+  'ollama: run models locally'
+  'python-build: PyPI publishing from dev ship'
+  'python-twine: PyPI publishing from dev ship'
+)
+options=('!lto')
+
+build() {
+  cd "$startdir/../.."
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked
+}
+
+check() {
+  cd "$startdir/../.."
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo test --release --locked
+}
+
+package() {
+  install -Dm755 "$srcdir/target/release/dev" "$pkgdir/usr/bin/dev"
+  "$pkgdir/usr/bin/dev" completions bash | install -Dm644 /dev/stdin "$pkgdir/usr/share/bash-completion/completions/dev"
+  "$pkgdir/usr/bin/dev" completions zsh  | install -Dm644 /dev/stdin "$pkgdir/usr/share/zsh/site-functions/_dev"
+  "$pkgdir/usr/bin/dev" completions fish | install -Dm644 /dev/stdin "$pkgdir/usr/share/fish/vendor_completions.d/dev.fish"
+  install -Dm644 "$startdir/../../data/devrc.example.toml" "$pkgdir/usr/share/doc/dev/devrc.example.toml"
+}

@@ -1,5 +1,5 @@
 //! Doc: docs/modules/integration-docker.md
-use super::{available, run_visible};
+use super::{available, capture, run_visible};
 use anyhow::Result;
 use std::path::Path;
 
@@ -16,7 +16,19 @@ pub fn image_name(project: &str) -> String {
     cleaned.trim_matches(|c| c == '-' || c == '.').to_string()
 }
 
+/// Ask the daemon whether it is reachable before a long build, and turn the usual failures into a fix.
+pub fn preflight(root: &Path) -> Result<()> {
+    match capture("docker", &["info", "--format", "{{.ServerVersion}}"], root) {
+        Ok(_) => Ok(()),
+        Err(e) => match crate::platform::docker_hint(&e.to_string()) {
+            Some(hint) => Err(anyhow::anyhow!("docker is installed but {hint}")),
+            None => Err(e),
+        },
+    }
+}
+
 pub fn build(root: &Path, project: &str, version: &str) -> Result<String> {
+    preflight(root)?;
     let name = image_name(project);
     let versioned = format!("{name}:{version}");
     let latest = format!("{name}:latest");

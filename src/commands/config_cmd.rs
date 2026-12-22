@@ -8,6 +8,10 @@ use anyhow::{bail, Result};
 use clap::{Args, Subcommand};
 use std::fs;
 
+fn path_display(p: &std::path::Path) -> String {
+    p.display().to_string()
+}
+
 #[derive(Args)]
 pub struct ConfigArgs {
     #[command(subcommand)]
@@ -24,6 +28,23 @@ pub enum ConfigCmd {
     Init,
     #[command(about = "Open the config in your editor")]
     Edit,
+    #[command(about = "Change one setting, e.g. `dev config set llm.num_ctx 16384`")]
+    Set {
+        #[arg(help = "Dotted name, like llm.num_ctx or ship.steps.test")]
+        key: String,
+        #[arg(help = "New value (true/false, a number, or text)", allow_hyphen_values = true)]
+        value: String,
+    },
+    #[command(about = "Print one setting, e.g. `dev config get llm.model`")]
+    Get {
+        #[arg(help = "Dotted name, like llm.model")]
+        key: String,
+    },
+    #[command(about = "Remove a setting from the file so its default applies again")]
+    Unset {
+        #[arg(help = "Dotted name, like llm.num_ctx")]
+        key: String,
+    },
 }
 
 pub fn run(args: &ConfigArgs, ctx: &Ctx) -> Result<()> {
@@ -46,6 +67,31 @@ pub fn run(args: &ConfigArgs, ctx: &Ctx) -> Result<()> {
             }
             fs::write(&path, config::TEMPLATE)?;
             say(ctx, Level::Ok, &format!("wrote {}", path.display()));
+            Ok(())
+        }
+        ConfigCmd::Set { key, value } => {
+            let shown = config::set_checked(key, value)?;
+            say(ctx, Level::Ok, &format!("{key} = {shown}"));
+            Ok(())
+        }
+        ConfigCmd::Get { key } => match config::get_value(&ctx.config, key).map_err(crate::error::usage)? {
+            Some(v) => {
+                println!("{v}");
+                Ok(())
+            }
+            None => {
+                println!("(not set)");
+                Ok(())
+            }
+        },
+        ConfigCmd::Unset { key } => {
+            let path: Vec<&str> = key.split('.').collect();
+            config::kind_of(&path).map_err(crate::error::usage)?;
+            if config::unset_value(&path)? {
+                say(ctx, Level::Ok, &format!("{key} removed from {}; the default applies again", path_display(&config::config_path())));
+            } else {
+                say(ctx, Level::Info, &format!("{key} was not set in the file; nothing to remove"));
+            }
             Ok(())
         }
         ConfigCmd::Edit => {

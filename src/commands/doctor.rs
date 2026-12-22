@@ -16,6 +16,10 @@ pub fn run(ctx: &Ctx) -> Result<()> {
         Ok(t) => say(ctx, Level::Ok, &format!("theme: {}", t.name)),
         Err(e) => say(ctx, Level::Bad, &format!("theme '{}' fails to load: {e:#}", ctx.config.ui.theme)),
     }
+    say(ctx, Level::Info, &format!("system: {}{}", std::env::consts::OS, match crate::platform::current_package_manager() { Some(pm) => format!(" (package manager: {pm:?})"), None => String::new() }));
+    if !crate::platform::unicode_ok_here() {
+        say(ctx, Level::Info, "terminal cannot draw Unicode symbols (or DEV_ASCII is set): using plain ASCII ones. DEV_UNICODE=1 forces them back on");
+    }
     let (w, h) = ratatui::crossterm::terminal::size().unwrap_or((0, 0));
     say(ctx, if ctx.interactive { Level::Ok } else { Level::Warn }, &format!("terminal: {}, {w}x{h}, colour {}", if ctx.interactive { "interactive" } else { "not interactive (popups are disabled)" }, if ctx.color() { "on" } else { "off" }));
 
@@ -23,7 +27,11 @@ pub fn run(ctx: &Ctx) -> Result<()> {
     heading(ctx, "Tools");
     for (cmd, what, needed) in [("git", "commits, tags, diffs", true), ("gh", "GitHub releases", false), ("glab", "GitLab releases", false), ("docker", "image builds", false), ("pil", "pil integration", false), ("nvidia-smi", "VRAM detection for model warnings", false)] {
         let ok = available(cmd);
-        say(ctx, if ok { Level::Ok } else if needed { Level::Bad } else { Level::Info }, &format!("{cmd:<11} {what}{}", if ok { "" } else { "  (not found)" }));
+        let missing = match crate::platform::install_hint(cmd) {
+            Some(h) => format!("  (not found; install with: {h})"),
+            None => "  (not found)".to_string(),
+        };
+        say(ctx, if ok { Level::Ok } else if needed { Level::Bad } else { Level::Info }, &format!("{cmd:<11} {what}{}", if ok { "" } else { &missing }));
     }
     match editors::detect(&ctx.config.editor) {
         Some(e) if available(&e) => say(ctx, Level::Ok, &format!("editor: {e}")),
@@ -35,7 +43,7 @@ pub fn run(ctx: &Ctx) -> Result<()> {
         Some(v) => format!("GPU memory: {v:.1} GB"),
         None => "GPU memory: unknown (set hardware.vram_gb in the config to enable fit warnings for local models)".to_string(),
     });
-    say(ctx, if cfg!(feature = "keychain") { Level::Ok } else { Level::Info }, if cfg!(feature = "keychain") { "OS keychain: built in" } else { "OS keychain: not in this build" });
+    say(ctx, Level::Info, &format!("API keys are stored in: {}", crate::llm::keys::backend_description()));
 
     println!();
     heading(ctx, "Providers");

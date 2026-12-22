@@ -15,7 +15,7 @@ pub struct KeyArgs {
 
 #[derive(Subcommand)]
 pub enum KeyCmd {
-    #[command(about = "Store a key in the OS keychain (typed hidden)")]
+    #[command(about = "Store a key (typed hidden): in the OS keychain, or on Linux in a private file in ~/.dev")]
     Set { provider: Option<String> },
     #[command(about = "Remove a stored key")]
     Rm { provider: String },
@@ -46,7 +46,7 @@ fn list(ctx: &Ctx) -> Result<()> {
         let (level, text) = if env_set {
             (Level::Ok, format!("from ${}", r.key_env.clone().unwrap_or_default()))
         } else if keys::get(&id).is_some() {
-            (Level::Ok, "from the OS keychain".to_string())
+            (Level::Ok, "stored by dev key".to_string())
         } else {
             (Level::Info, format!("none (set ${} or run `dev key set {id}`)", r.key_env.clone().unwrap_or_else(|| "KEY".into())))
         };
@@ -76,6 +76,6 @@ fn set(ctx: &Ctx, provider: Option<String>) -> Result<()> {
         None,
     )?;
     keys::set(&id, secret.trim())?;
-    say(ctx, Level::Ok, &format!("stored the key for {id} in the OS keychain (an environment variable still wins if set)"));
+    say(ctx, Level::Ok, &format!("stored the key for {id} in {} (an environment variable still wins if set)", keys::backend_description()));
     Ok(())
 }

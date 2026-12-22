@@ -1,6 +1,8 @@
 //! Doc: docs/modules/commands.md
+pub mod ci;
 pub mod commit;
 pub mod config_cmd;
+pub mod docs;
 pub mod doctor;
 pub mod gate;
 pub mod key;
@@ -12,6 +14,7 @@ pub mod open;
 pub mod provider;
 pub mod ship;
 pub mod status;
+pub mod template;
 pub mod theme_cmd;
 pub mod todo;
 pub mod util;
@@ -41,7 +44,9 @@ pub fn dispatch(cmd: Cmd, ctx: &Ctx) -> Result<()> {
             clap_complete::generate(shell, &mut Cli::command(), "dev", &mut std::io::stdout());
             Ok(())
         }
-        Cmd::Docs => Err(usage("`dev docs` is planned for v0.2.0 (see docs/NEXT-PHASE.md)")),
+        Cmd::Docs(a) => docs::run(&a, ctx),
+        Cmd::Template(a) => template::run(&a, ctx),
+        Cmd::Ci(a) => ci::run(&a, ctx),
         Cmd::Ask => Err(usage("`dev ask` is planned for v0.3.0 (see docs/NEXT-PHASE.md)")),
     }
 }

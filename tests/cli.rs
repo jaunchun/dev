@@ -215,6 +215,54 @@ fn model_list_works_offline_and_shows_the_bundled_table() {
 fn unfinished_commands_say_when_they_are_coming() {
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
-    let out = dev(home.path(), cwd.path()).arg("docs").assert().code(2);
-    assert!(String::from_utf8_lossy(&out.get_output().stderr).contains("v0.2.0"));
+    let out = dev(home.path(), cwd.path()).arg("ask").assert().code(2);
+    assert!(String::from_utf8_lossy(&out.get_output().stderr).contains("v0.3.0"));
+}
+
+#[test]
+fn config_set_get_unset_roundtrip_and_keep_comments() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    fs::write(home.path().join(".devrc.toml"), "# my notes\n[llm]\nmodel = \"x\"  # keep me\n").unwrap();
+    dev(home.path(), cwd.path()).args(["config", "set", "llm.num_ctx", "16384"]).assert().success();
+    dev(home.path(), cwd.path()).args(["config", "set", "llm.stream", "off"]).assert().success();
+    dev(home.path(), cwd.path()).args(["config", "set", "ship.steps.test", "yes"]).assert().success();
+    let text = fs::read_to_string(home.path().join(".devrc.toml")).unwrap();
+    assert!(text.contains("# my notes") && text.contains("# keep me"), "{text}");
+    assert!(text.contains("num_ctx = 16384") && text.contains("stream = false") && text.contains("test = true"), "{text}");
+    let got = dev(home.path(), cwd.path()).args(["config", "get", "llm.num_ctx"]).assert().success();
+    assert_eq!(String::from_utf8_lossy(&got.get_output().stdout).trim(), "16384");
+    let got = dev(home.path(), cwd.path()).args(["config", "get", "llm.model"]).assert().success();
+    assert_eq!(String::from_utf8_lossy(&got.get_output().stdout).trim(), "x");
+    dev(home.path(), cwd.path()).args(["config", "unset", "llm.num_ctx"]).assert().success();
+    let got = dev(home.path(), cwd.path()).args(["config", "get", "llm.num_ctx"]).assert().success();
+    assert_eq!(String::from_utf8_lossy(&got.get_output().stdout).trim(), "8192", "the default applies again");
+    assert!(!fs::read_to_string(home.path().join(".devrc.toml")).unwrap().contains("num_ctx"));
+}
+
+#[test]
+fn config_set_rejects_typos_and_bad_values_without_touching_the_file() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let before = "[llm]\nmodel = \"x\"\n";
+    fs::write(home.path().join(".devrc.toml"), before).unwrap();
+    let out = dev(home.path(), cwd.path()).args(["config", "set", "llm.num_cxt", "5"]).assert().code(2);
+    assert!(String::from_utf8_lossy(&out.get_output().stderr).contains("Did you mean 'llm.num_ctx'?"));
+    dev(home.path(), cwd.path()).args(["config", "set", "llm.num_ctx", "lots"]).assert().code(2);
+    dev(home.path(), cwd.path()).args(["config", "set", "llm.stream", "maybe"]).assert().code(2);
+    let out = dev(home.path(), cwd.path()).args(["config", "set", "llm.num_ctx", "-5"]).assert().code(2);
+    assert!(String::from_utf8_lossy(&out.get_output().stderr).contains("nothing was changed"));
+    dev(home.path(), cwd.path()).args(["config", "set", "ship", "x"]).assert().code(2);
+    assert_eq!(fs::read_to_string(home.path().join(".devrc.toml")).unwrap(), before);
+}
+
+#[test]
+fn config_set_creates_the_file_and_supports_custom_providers() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    dev(home.path(), cwd.path()).args(["config", "set", "providers.llmhost.base_url", "http://192.168.1.15:8080/v1"]).assert().success();
+    dev(home.path(), cwd.path()).args(["config", "set", "providers.llmhost.local", "true"]).assert().success();
+    dev(home.path(), cwd.path()).args(["config", "set", "llm.commands.commit", "llmhost/qwen"]).assert().success();
+    let text = fs::read_to_string(home.path().join(".devrc.toml")).unwrap();
+    assert!(text.contains("[providers.llmhost]") && text.contains("local = true") && text.contains("commit = \"llmhost/qwen\""), "{text}");
 }

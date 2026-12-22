@@ -37,6 +37,22 @@ pub fn collect(root: &Path, out_file: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Keep the executable bit (and the rest of the permissions) of a file on Unix, so scripts in a release zip
+/// still run after unzipping on Linux and macOS.
+#[cfg(unix)]
+fn file_options(opts: SimpleFileOptions, path: &Path) -> SimpleFileOptions {
+    use std::os::unix::fs::PermissionsExt;
+    match fs::metadata(path) {
+        Ok(m) => opts.unix_permissions(m.permissions().mode() & 0o777),
+        Err(_) => opts,
+    }
+}
+
+#[cfg(not(unix))]
+fn file_options(opts: SimpleFileOptions, _path: &Path) -> SimpleFileOptions {
+    opts
+}
+
 pub fn build(root: &Path, out_file: &Path, top_dir: &str) -> Result<usize> {
     if let Some(parent) = out_file.parent() {
         fs::create_dir_all(parent)?;
@@ -51,7 +67,7 @@ pub fn build(root: &Path, out_file: &Path, top_dir: &str) -> Result<usize> {
             "{top_dir}/{}",
             rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
         );
-        zip.start_file(name, opts)?;
+        zip.start_file(name, file_options(opts, path))?;
         let mut f = File::open(path).with_context(|| format!("reading {}", path.display()))?;
         io::copy(&mut f, &mut zip)?;
     }
@@ -72,6 +88,23 @@ mod tests {
         for n in ["src", ".gitignore", ".github", "environment.md", ".envrc.md"] {
             assert!(!is_excluded(n), "{n}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn executable_files_stay_executable_inside_the_zip() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        fs::write(r.join("run.sh"), "#!/bin/sh\necho hi\n").unwrap();
+        fs::set_permissions(r.join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(r.join("notes.txt"), "x").unwrap();
+        fs::set_permissions(r.join("notes.txt"), fs::Permissions::from_mode(0o644)).unwrap();
+        let out = r.join("dist/p.zip");
+        build(r, &out, "p").unwrap();
+        let mut zip = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
+        assert_eq!(zip.by_name("p/run.sh").unwrap().unix_mode().unwrap() & 0o777, 0o755);
+        assert_eq!(zip.by_name("p/notes.txt").unwrap().unix_mode().unwrap() & 0o777, 0o644);
     }
 
     #[test]

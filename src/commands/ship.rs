@@ -7,11 +7,12 @@ use crate::conventional::{self, Parsed};
 use crate::ctx::Ctx;
 use crate::error::usage;
 use crate::git::{self, RawCommit};
+use crate::integrations::publish::{self, Eco, Step};
 use crate::integrations::{self, docker, forge, forge::Forge, pil};
 use crate::project;
 use crate::ui::{self, Check, Choice, DiffStat, Level};
 use crate::zipper;
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use clap::{ArgGroup, Args};
 use semver::Version;
 use std::fs;
@@ -34,6 +35,10 @@ pub struct ShipArgs {
     pub dry_run: bool,
     #[arg(long, value_name = "DIR", help = "Where to write the zip (default: ship.out_dir)")]
     pub out: Option<PathBuf>,
+    #[arg(long, help = "Run the project's tests first (cargo test, npm test, pytest) and stop if they fail")]
+    pub test: bool,
+    #[arg(long, help = "Rehearse publishing: cargo publish --dry-run, npm publish --dry-run, twine check. Uploads nothing")]
+    pub publish_dry_run: bool,
 }
 
 impl ShipArgs {
@@ -57,6 +62,38 @@ struct Avail {
     forge: Option<Forge>,
     docker: bool,
     pil: bool,
+    tests: Vec<Step>,
+    /// Ecosystems with a manifest here, each with the reason it cannot be published (if any).
+    publish: Vec<(Eco, Option<String>)>,
+    docs: bool,
+}
+
+impl Avail {
+    fn can_publish(&self, eco: Eco) -> bool {
+        self.publish.iter().any(|(e, why)| *e == eco && why.is_none())
+    }
+}
+
+struct Chosen {
+    steps: ShipSteps,
+    dry_run: bool,
+    publish_dry: bool,
+}
+
+fn publish_on(steps: &ShipSteps, eco: Eco) -> bool {
+    match eco {
+        Eco::Cargo => steps.publish_cargo,
+        Eco::Npm => steps.publish_npm,
+        Eco::Pypi => steps.publish_pypi,
+    }
+}
+
+fn set_publish(steps: &mut ShipSteps, eco: Eco, on: bool) {
+    match eco {
+        Eco::Cargo => steps.publish_cargo = on,
+        Eco::Npm => steps.publish_npm = on,
+        Eco::Pypi => steps.publish_pypi = on,
+    }
 }
 
 pub fn bump_choices(current: &Version, rec: Option<Bump>, reason: &str, star: &str) -> Vec<Choice> {
@@ -128,14 +165,46 @@ pub fn run(args: &ShipArgs, ctx: &Ctx) -> Result<()> {
         forge: if is_git { forge::usable(git::remote_url(&root).as_deref(), cfg.integrations.github, cfg.integrations.gitlab) } else { None },
         docker: docker::usable(&root, cfg.integrations.docker),
         pil: pil::usable(&root, cfg.integrations.pil),
+        tests: publish::test_steps(&root, &integrations::available),
+        publish: publish::detect(&root),
+        docs: ctx.interactive,
     };
 
     let mut steps = cfg.ship.steps.clone();
     let mut dry_run = args.dry_run;
+    let mut publish_dry = args.publish_dry_run;
+    if args.test {
+        steps.test = true;
+    }
+    if args.publish_dry_run {
+        for eco in Eco::ALL {
+            set_publish(&mut steps, eco, avail.can_publish(eco));
+        }
+    }
     if bump_flag.is_none() {
-        let (new_steps, dry) = choose_steps(ctx, &steps, &avail, dry_run, stat, &version_files_label)?;
-        steps = new_steps;
-        dry_run = dry;
+        let chosen = choose_steps(ctx, &steps, &avail, dry_run, publish_dry, stat, &version_files_label)?;
+        steps = chosen.steps;
+        dry_run = chosen.dry_run;
+        publish_dry = chosen.publish_dry;
+    }
+    for eco in Eco::ALL {
+        if publish_on(&steps, eco) {
+            if let Some((_, Some(why))) = avail.publish.iter().find(|(e, _)| *e == eco) {
+                say(ctx, Level::Warn, &format!("not publishing to {}: {why}", eco.label()));
+                set_publish(&mut steps, eco, false);
+            } else if !avail.publish.iter().any(|(e, _)| *e == eco) {
+                say(ctx, Level::Warn, &format!("not publishing to {}: no {} in this project", eco.label(), eco.manifest()));
+                set_publish(&mut steps, eco, false);
+            }
+        }
+    }
+    if steps.test && avail.tests.is_empty() {
+        say(ctx, Level::Info, "no tests found to run (looked for cargo, npm test and pytest setups)");
+        steps.test = false;
+    }
+    if steps.docs && !avail.docs {
+        say(ctx, Level::Warn, "skipping the docs step: it needs an interactive terminal (run `dev docs` yourself)");
+        steps.docs = false;
     }
     if !avail.git {
         steps.commit_tag = false;
@@ -179,6 +248,14 @@ pub fn run(args: &ShipArgs, ctx: &Ctx) -> Result<()> {
         if source == "none" { dim(ctx, "  (no version found, starting from 0.0.0)") } else { String::new() }
     );
     let mut plan: Vec<String> = Vec::new();
+    if steps.test {
+        for t in &avail.tests {
+            plan.push(format!("run the tests first: {}", t.display()));
+        }
+    }
+    if steps.docs {
+        plan.push("regenerate the docs with dev docs (you review every file); changed docs go in the release commit".to_string());
+    }
     if steps.version_files {
         plan.push(format!("update {version_files_label}"));
     }
@@ -190,6 +267,11 @@ pub fn run(args: &ShipArgs, ctx: &Ctx) -> Result<()> {
         let dirty = git::dirty_count(&root);
         if dirty > 0 && !steps.include_uncommitted {
             plan.push(format!("note: {dirty} uncommitted file{} stay out of the release commit (but are in the zip)", if dirty == 1 { "" } else { "s" }));
+        }
+    }
+    for eco in Eco::ALL.into_iter().filter(|e| publish_on(&steps, *e)) {
+        for st in publish::publish_plan(&root, eco, publish_dry, &out_dir, &integrations::available) {
+            plan.push(format!("{} ({}): {}", if publish_dry { "publish dry run" } else { "publish" }, eco.label(), st.display()));
         }
     }
     if steps.zip {
@@ -214,6 +296,16 @@ pub fn run(args: &ShipArgs, ctx: &Ctx) -> Result<()> {
     }
 
     let mut touched: Vec<PathBuf> = Vec::new();
+    if steps.test {
+        for t in &avail.tests {
+            say(ctx, Level::Info, &format!("running {}", t.display()));
+            t.run().map_err(|e| anyhow!("{} failed ({e:#}); nothing was changed", t.label))?;
+        }
+        say(ctx, Level::Ok, "tests passed");
+    }
+    if steps.docs {
+        touched.extend(super::docs::regenerate(ctx, &root)?);
+    }
     if steps.version_files {
         touched.extend(project::write_version(&root, &next)?);
         if touched.iter().any(|p| p.ends_with("Cargo.toml")) && root.join("Cargo.lock").exists() && integrations::available("cargo") {
@@ -233,6 +325,22 @@ pub fn run(args: &ShipArgs, ctx: &Ctx) -> Result<()> {
     if steps.commit_tag {
         commit_and_tag(&root, &touched, &tag, steps.include_uncommitted)?;
         say(ctx, Level::Ok, &format!("committed and tagged {tag}"));
+    }
+    // Publishing comes before the zip: the zip lands in an untracked folder, and `cargo publish` refuses to
+    // run when the working tree has files git does not know about.
+    for eco in Eco::ALL.into_iter().filter(|e| publish_on(&steps, *e)) {
+        if !publish_dry && ctx.interactive && !ui::confirm(ctx, &format!("Publish {name} {next} to {}? This cannot be undone.", eco.label()), false, None)? {
+            say(ctx, Level::Info, &format!("skipped publishing to {}", eco.label()));
+            continue;
+        }
+        if eco == Eco::Pypi {
+            publish::clean_pypi_dir(&out_dir)?;
+        }
+        for st in publish::publish_plan(&root, eco, publish_dry, &out_dir, &integrations::available) {
+            say(ctx, Level::Info, &format!("running {}", st.display()));
+            st.run().with_context(|| format!("{} failed; the release commit and tag already exist locally, fix the problem and run the command again by hand", st.label))?;
+        }
+        say(ctx, Level::Ok, &if publish_dry { format!("{} dry run passed (nothing was uploaded)", eco.label()) } else { format!("published to {}", eco.label()) });
     }
     if steps.zip {
         let n = zipper::build(&root, &zip_path, &format!("{name}-{tag}")).context("building the zip")?;
@@ -262,17 +370,34 @@ pub fn run(args: &ShipArgs, ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
-fn choose_steps(ctx: &Ctx, defaults: &ShipSteps, avail: &Avail, dry_flag: bool, stat: Option<DiffStat>, version_files: &str) -> Result<(ShipSteps, bool)> {
+fn choose_steps(ctx: &Ctx, defaults: &ShipSteps, avail: &Avail, dry_flag: bool, publish_dry_flag: bool, stat: Option<DiffStat>, version_files: &str) -> Result<Chosen> {
     let mut keys: Vec<&str> = Vec::new();
     let mut items: Vec<Check> = Vec::new();
     let mut add = |key: &'static str, label: &str, hint: &str, on: bool| {
         keys.push(key);
         items.push(Check::new(label, on).hint(hint));
     };
+    if !avail.tests.is_empty() {
+        let cmds: Vec<String> = avail.tests.iter().map(Step::display).collect();
+        add("test", "Run the tests first", &format!("{}; stops the release if they fail", cmds.join(", ")), defaults.test);
+    }
+    if avail.docs {
+        add("docs", "Regenerate docs first", "dev docs, you review every file", defaults.docs);
+    }
     add("version_files", "Update version files", version_files, defaults.version_files);
     add("changelog", "Write CHANGELOG.md", "from commits since the last tag", defaults.changelog);
     if avail.git {
         add("commit_tag", "Commit and tag", "release commit with only the touched files", defaults.commit_tag);
+    }
+    for eco in Eco::ALL {
+        if avail.can_publish(eco) {
+            let key: &'static str = match eco {
+                Eco::Cargo => "publish_cargo",
+                Eco::Npm => "publish_npm",
+                Eco::Pypi => "publish_pypi",
+            };
+            add(key, &format!("Publish to {}", eco.label()), "cannot be undone; you are asked once more before it runs", publish_on(defaults, eco));
+        }
     }
     add("zip", "Build the zip", "name-vX.Y.Z.zip, .gitignore respected", defaults.zip);
     if let Some(f) = avail.forge {
@@ -287,6 +412,9 @@ fn choose_steps(ctx: &Ctx, defaults: &ShipSteps, avail: &Avail, dry_flag: bool, 
     if avail.git {
         add("include_uncommitted", "Include uncommitted changes in the release commit", "git add -A", defaults.include_uncommitted);
     }
+    if Eco::ALL.into_iter().any(|e| avail.can_publish(e)) {
+        add("publish_dry", "Publish as a rehearsal only", "each tool's own dry-run mode, uploads nothing", publish_dry_flag);
+    }
     add("dry_run", "Dry run", "show the plan, change nothing", dry_flag);
     let result = ui::multi(ctx, "What should ship do?", items, stat)?;
     let on = |key: &str| keys.iter().position(|k| *k == key).map(|i| result[i]).unwrap_or(false);
@@ -299,8 +427,13 @@ fn choose_steps(ctx: &Ctx, defaults: &ShipSteps, avail: &Avail, dry_flag: bool, 
         docker: on("docker"),
         pil_push: on("pil_push"),
         include_uncommitted: on("include_uncommitted"),
+        test: on("test"),
+        docs: on("docs"),
+        publish_cargo: on("publish_cargo"),
+        publish_npm: on("publish_npm"),
+        publish_pypi: on("publish_pypi"),
     };
-    Ok((steps, on("dry_run")))
+    Ok(Chosen { steps, dry_run: on("dry_run"), publish_dry: on("publish_dry") })
 }
 
 fn commit_and_tag(root: &Path, touched: &[PathBuf], tag: &str, all: bool) -> Result<()> {
