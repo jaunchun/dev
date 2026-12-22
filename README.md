@@ -24,6 +24,11 @@ Themes are Lua files in `~/.dev/themes`. `dev theme new mine` starts one.
 
 ## Install
 
+using cargo:
+```
+cargo install jaunchun-dev
+```
+or manualy
 ```
 ./install.sh            # Linux, macOS: builds, installs into ~/.local, adds bash/zsh/fish completions
 cargo install --path .  # anywhere
