@@ -1,0 +1,47 @@
+name: General issue
+description: Report a bug, suggest an improvement, or ask a question
+title: ""
+labels: []
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of issue is this?
+      options:
+        - Bug report
+        - Feature or improvement idea
+        - Documentation
+        - Question
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like to report?
+      description: Explain the problem, idea, or question.
+      placeholder: A clear, concise description.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce or relevant context
+      description: For bugs, include steps and any safe, relevant error output. For other issues, add context that helps explain the request.
+      placeholder: |
+        1. Run ...
+        2. See ...
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior or desired outcome
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: dev version and operating system
+      placeholder: "e.g. 0.2.0, Ubuntu 24.04"
+    validations:
+      required: false

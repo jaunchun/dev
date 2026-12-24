@@ -40,3 +40,7 @@ Needs a Rust toolchain and a C compiler (Lua is compiled in; on Windows the MSVC
 ## Docs
 
 Read `docs/START-HERE.md`. Next steps are in `docs/NEXT-PHASE.md`. The full map is `docs/_Index.md` (open the `docs` folder as an Obsidian vault if you like).
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and pull request guidance, including AI-use disclosure.
